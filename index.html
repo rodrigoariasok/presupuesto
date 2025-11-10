@@ -1,0 +1,177 @@
+<div class="seguimiento-container">
+  <h2>💰 Consulta de Presupuesto</h2>
+  <input type="text" id="patenteInput" placeholder="Ingresá la patente (ej: ABC123)">
+  <button onclick="buscarPresupuesto()">Buscar</button>
+
+  <!-- Mensaje de carga -->
+  <div id="loading" style="margin-top:15px; font-weight:bold; color:#2a9d8f; display:none;">
+    ⏳ Buscando presupuesto...
+  </div>
+
+  <div id="resultado"></div>
+</div>
+
+<style>
+:root {
+  --azul: #007bff;
+  --amarillo: #ffc107;
+  --verde: #28a745;
+  --rojo: #dc3545;
+}
+
+.seguimiento-container {
+  max-width: 500px;
+  margin: 40px auto;
+  background: #f9fafb;
+  padding: 25px;
+  border-radius: 15px;
+  box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+  text-align: center;
+  font-family: 'Poppins', sans-serif;
+}
+.seguimiento-container h2 {
+  color: #2a9d8f;
+  margin-bottom: 20px;
+}
+#patenteInput {
+  width: 80%;
+  padding: 10px;
+  border-radius: 8px;
+  border: 1px solid #ccc;
+  font-size: 16px;
+}
+button {
+  margin-top: 10px;
+  padding: 10px 20px;
+  background: #2a9d8f;
+  color: white;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background 0.3s;
+}
+button:hover {
+  background: #21867a;
+}
+.card {
+  margin-top: 25px;
+  background: white;
+  border-radius: 12px;
+  padding: 20px;
+  text-align: left;
+  box-shadow: 0 3px 6px rgba(0,0,0,0.1);
+  border-left: 5px solid #2a9d8f;
+}
+.card h3 {
+  color: #2a9d8f;
+  margin-bottom: 10px;
+}
+.card p {
+  margin: 6px 0;
+}
+.total {
+  font-weight: bold;
+  font-size: 18px;
+  color: #155724;
+  margin-top: 15px;
+  background: #d4edda;
+  padding: 10px;
+  border-radius: 8px;
+  text-align: center;
+}
+.error {
+  color: #d9534f;
+  margin-top: 15px;
+}
+</style>
+
+<script>
+async function buscarPresupuesto() {
+  const patente = document.getElementById("patenteInput").value.trim().toUpperCase();
+  const resultado = document.getElementById("resultado");
+  const loading = document.getElementById("loading");
+
+  resultado.innerHTML = "";
+  loading.style.display = "block";
+
+  if (!patente) {
+    loading.style.display = "none";
+    resultado.innerHTML = "<p class='error'>⚠️ Ingresá una patente válida.</p>";
+    return;
+  }
+
+  try {
+    // 🔗 Reemplazá la URL con la de tu nuevo Apps Script
+    const url = `https://script.google.com/macros/s/AKfycbzxfqGvuD2w2qyssYxwhKYxBseDOWKZQmFwSufrLaIoGu8j0ZDY-twC8YelY8nuJlB8eQ/exec?patente=${patente}`;
+    const res = await fetch(url);
+    if (!res.ok) throw new Error('Error de conexión');
+    const data = await res.json();
+
+    loading.style.display = "none";
+
+    if (data.length === 0) {
+      resultado.innerHTML = "<p class='error'>🚫 No se encontró ningún presupuesto con esa patente.</p>";
+      return;
+    }
+
+    const d = data[0];
+
+    // Encabezado principal
+    let html = `
+      <div class="card">
+        <h3>${d.marca || ''} ${d.modelo || ''} ${d.año ? '(' + d.año + ')' : ''}</h3>
+        <p><strong>Patente:</strong> ${d.patente}</p>
+        <hr style="margin:10px 0;">
+    `;
+
+    // Campos con valores numéricos o de texto (solo los que no estén vacíos)
+    const campos = [
+      "fecha_de_actualizacion","valor_del_vehiculo","formulario_08","formulario12","formulario_02","formulario_04","formulario_59",
+      "honorarios","viaticos","informe_de_dominio","informe_de_multas","informe_historico",
+      "tasa_administrativa_verificacion","pago_a_policia_para_verificacion","arancel_transferencia",
+      "arancel_nro_1_anexo_i_resolucion_314_02","titulo","cedula","mora_firmas",
+      "deuda_multas_infracciones","formulario_13","impuesto_provincial_de_sellos",
+      "actualizacion_impositiva","baja_impositiva","alta_impositiva"
+    ];
+
+    let total = 0;
+
+    campos.forEach(campo => {
+  const valor = d[campo];
+  if (valor && valor !== "") {
+    const nombreCampo = campo
+      .replace(/_/g, ' ')
+      .replace(/\b\w/g, l => l.toUpperCase());
+
+    // Si el campo es la fecha, no la trata como monto
+   if (campo === "fecha_de_actualizacion") {
+  // Convertir la fecha a DD/MM/YYYY
+  const fecha = new Date(valor);
+  const dia = fecha.getDate().toString().padStart(2, '0');
+  const mes = (fecha.getMonth() + 1).toString().padStart(2, '0');
+  const anio = fecha.getFullYear();
+  const fechaFormateada = `${dia}/${mes}/${anio}`;
+  
+  html += `<p><strong>${nombreCampo}:</strong> ${fechaFormateada}</p>`;
+  return; // no lo suma al total
+}
+
+
+    // Para los demás campos, trata como número y suma al total
+    const numero = parseFloat(valor.toString().replace(/[^0-9.,]/g, '').replace(',', '.')) || 0;
+    total += numero;
+    html += `<p><strong>${nombreCampo}:</strong> $${numero.toLocaleString('es-AR')}</p>`;
+  }
+});
+
+
+    html += `<div class="total">💵 Total estimado: $${total.toLocaleString('es-AR')}</div></div>`;
+    resultado.innerHTML = html;
+
+  } catch (err) {
+    loading.style.display = "none";
+    resultado.innerHTML = "<p class='error'>⚠️ Error al obtener los datos. Verificá la conexión.</p>";
+    console.error(err);
+  }
+}
+</script>
